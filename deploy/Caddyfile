@@ -1,0 +1,29 @@
+{
+	admin off
+}
+
+{$SITE_ADDRESS} {
+	@stream {
+		path /live.mp3
+		method GET HEAD
+	}
+	handle @stream {
+		header Cache-Control "no-store"
+		header X-Content-Type-Options "nosniff"
+		reverse_proxy icecast:8080 {
+			flush_interval -1
+		}
+	}
+
+	@web {
+		path / /static/* /api/v1/stream/status /health/live /health/ready
+		method GET HEAD
+	}
+	handle @web {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		respond "Not found" 404
+	}
+}

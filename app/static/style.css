@@ -1,0 +1,29 @@
+:root { color-scheme: light; font-family: Tahoma, Arial, sans-serif; color: #17324d; background: #eff4f8; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse at 20% 0, #dcecf7, transparent 60%); }
+.shell { width: min(100% - 40px, 660px); margin: auto; padding: 45px 0 30px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: bold; font-size: 18px; margin-bottom: 36px; }
+.brand-mark { color: #227e9f; font-size: 30px; }
+.player-card { background: #fff; padding: 46px 40px 30px; border: 1px solid #dce6ee; border-radius: 24px; box-shadow: 0 18px 60px #16324d0b; text-align: center; }
+.eyebrow { color: #387d94; font-size: 13px; margin-bottom: 14px; }
+h1 { font-size: clamp(25px, 5vw, 35px); margin: 0 0 16px; line-height: 1.6; }
+.intro { color: #63788b; font-size: 14px; line-height: 2; margin-bottom: 25px; }
+.status { display: inline-flex; align-items: center; gap: 9px; font-size: 13px; background: #f4f7fa; padding: 10px 16px; border-radius: 24px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: #d2a149; }
+.dot.streaming { background: #1e9f78; box-shadow: 0 0 0 4px #1e9f7815; }
+.dot.error, .dot.offline { background: #bd6b6b; }
+.wave { display: flex; height: 94px; justify-content: center; align-items: center; gap: 7px; margin: 26px 0; }
+.wave i { width: 6px; height: 26px; border-radius: 8px; background: #bed9e5; }
+.wave i:nth-child(3n) { height: 60px; }.wave i:nth-child(3n + 1) { height: 40px; }
+body.playing .wave i { background: #328ba7; animation: pulse 1s ease-in-out infinite alternate; }
+body.playing .wave i:nth-child(2n) { animation-delay: -.5s; }
+@keyframes pulse { to { transform: scaleY(.45); } }
+button { font: inherit; font-weight: bold; color: white; background: #14546f; border: 0; border-radius: 12px; padding: 16px 24px; min-width: 190px; cursor: pointer; }
+button:hover { background: #0e4157; }button:focus-visible { outline: 3px solid #78bed9; outline-offset: 4px; }
+.playback-message { color: #65798a; font-size: 12px; line-height: 2; min-height: 30px; margin: 18px 0 30px; }
+.details { border-top: 1px solid #e7edf2; padding-top: 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+.details > div { display: flex; flex-direction: column; gap: 12px; }.detail-label { color: #7a8c9c; font-size: 12px; }.details strong { font-size: 15px; font-weight: normal; }
+footer { text-align: center; color: #7c8f9f; font-size: 12px; margin-top: 25px; line-height: 2; }
+@media (max-width: 480px) { .shell { padding-top: 24px; }.brand { margin-bottom: 22px; }.player-card { padding: 32px 20px 25px; border-radius: 18px; }.details { gap: 8px; } }
+@media (prefers-reduced-motion: reduce) { body.playing .wave i { animation: none; } }
+

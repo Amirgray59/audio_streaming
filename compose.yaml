@@ -1,0 +1,170 @@
+name: live-audio
+
+x-service-defaults: &service-defaults
+  restart: unless-stopped
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 128
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+  networks: [backend]
+
+x-app-build: &app-build
+  context: .
+  dockerfile: deploy/app.Dockerfile
+  args:
+    IMAGE_REGISTRY: ${IMAGE_REGISTRY:-docker.arvancloud.ir}
+
+services:
+  icecast:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: deploy/icecast.Dockerfile
+      args:
+        IMAGE_REGISTRY: ${IMAGE_REGISTRY:-docker.arvancloud.ir}
+    environment:
+      ICECAST_SOURCE_PASSWORD: ${ICECAST_SOURCE_PASSWORD:?Run scripts/init_env.py first}
+      ICECAST_ADMIN_PASSWORD: ${ICECAST_ADMIN_PASSWORD:?Run scripts/init_env.py first}
+      ICECAST_RELAY_PASSWORD: ${ICECAST_RELAY_PASSWORD:?Run scripts/init_env.py first}
+      MAX_LISTENERS: ${MAX_LISTENERS:-50}
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=16m"]
+    mem_limit: 256m
+    cpus: 0.5
+    healthcheck:
+      test: [CMD, python3, /usr/local/bin/icecast_entrypoint.py, --healthcheck]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
+
+  ingest:
+    <<: *service-defaults
+    image: live-audio-app:0.1.0
+    pull_policy: build
+    build: *app-build
+    command: [python, -m, app.ingest]
+    environment:
+      STATE_FILE: /state/ingest.json
+      ICECAST_HOST: icecast
+      ICECAST_PORT: "8080"
+      ICECAST_SOURCE_PASSWORD: ${ICECAST_SOURCE_PASSWORD:?Run scripts/init_env.py first}
+      UDP_BIND_ADDRESS: ${UDP_BIND_ADDRESS:-127.0.0.1}
+      INGEST_ALLOWED_CIDRS: ${INGEST_ALLOWED_CIDRS:-}
+      INGEST_ALLOW_ANY_SOURCE: ${INGEST_ALLOW_ANY_SOURCE:-false}
+      INGEST_IDLE_TIMEOUT: ${INGEST_IDLE_TIMEOUT:-8}
+      INGEST_STARTUP_TIMEOUT: ${INGEST_STARTUP_TIMEOUT:-20}
+      INGEST_MAX_DATAGRAM_BYTES: ${INGEST_MAX_DATAGRAM_BYTES:-2048}
+      INGEST_PACKETS_PER_SECOND: ${INGEST_PACKETS_PER_SECOND:-256}
+      INGEST_BYTES_PER_SECOND: ${INGEST_BYTES_PER_SECOND:-262144}
+    ports:
+      - "${UDP_BIND_ADDRESS:-127.0.0.1}:${UDP_HOST_PORT:-1234}:1234/udp"
+    volumes: [stream-state:/state]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=16m"]
+    mem_limit: 256m
+    cpus: 1.0
+    depends_on:
+      icecast:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, python, -m, app.healthcheck, ingest]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  api:
+    <<: *service-defaults
+    image: live-audio-app:0.1.0
+    pull_policy: build
+    build: *app-build
+    environment:
+      STATE_FILE: /state/ingest.json
+      ICECAST_URL: http://icecast:8080
+      ICECAST_ADMIN_PASSWORD: ${ICECAST_ADMIN_PASSWORD:?Run scripts/init_env.py first}
+    volumes: [stream-state:/state:ro]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=16m"]
+    mem_limit: 256m
+    cpus: 0.5
+    depends_on:
+      icecast:
+        condition: service_healthy
+      ingest:
+        condition: service_started
+    healthcheck:
+      test: [CMD, python, -m, app.healthcheck, api]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  proxy:
+    <<: *service-defaults
+    image: ${IMAGE_REGISTRY:-docker.arvancloud.ir}/library/caddy:2-alpine
+    cap_add: [NET_BIND_SERVICE]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    ports:
+      - "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_HTTP_PORT:-8080}:80"
+      - "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_HTTPS_PORT:-8443}:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=16m"]
+    mem_limit: 128m
+    cpus: 0.5
+    depends_on:
+      api:
+        condition: service_healthy
+
+  simulator:
+    <<: *service-defaults
+    image: live-audio-app:0.1.0
+    pull_policy: build
+    build: *app-build
+    profiles: [demo]
+    restart: "no"
+    command:
+      - ffmpeg
+      - -hide_banner
+      - -loglevel
+      - warning
+      - -re
+      - -f
+      - lavfi
+      - -i
+      - sine=frequency=440:sample_rate=44100
+      - -ac
+      - "1"
+      - -c:a
+      - libmp3lame
+      - -b:a
+      - 128k
+      - -f
+      - mp3
+      - -write_xing
+      - "0"
+      - -id3v2_version
+      - "0"
+      - udp://ingest:1234?pkt_size=1024
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=16m"]
+    mem_limit: 128m
+    cpus: 0.5
+    depends_on:
+      ingest:
+        condition: service_healthy
+
+networks:
+  backend:
+
+volumes:
+  stream-state:
+  caddy-data:
+  caddy-config:
+
