@@ -1,8 +1,7 @@
 ARG IMAGE_REGISTRY=docker.arvancloud.ir
 FROM ${IMAGE_REGISTRY}/library/debian:bookworm-slim
 
-RUN apt-get update \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends icecast2 python3 ca-certificates \
+RUN DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends icecast2 python3 ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --uid 10001 --no-create-home stream
 
