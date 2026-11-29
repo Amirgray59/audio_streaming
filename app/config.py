@@ -34,7 +34,7 @@ class IngestSettings(BaseConfig):
     icecast_source_password: SecretStr = Field(min_length=24)
     udp_host: str = "0.0.0.0"
     udp_port: int = Field(default=1234, ge=1, le=65535)
-    udp_bind_address: IPv4Address = IPv4Address("127.0.0.1")
+    udp_bind_address: IPv4Address = IPv4Address("0.0.0.0")
     ingest_allowed_cidrs: str = ""
     ingest_allow_any_source: bool = False
     ingest_idle_timeout: float = Field(default=8, ge=1, le=300)

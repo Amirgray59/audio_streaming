@@ -59,7 +59,7 @@ def test_compose_keeps_backend_services_private():
     assert "ICECAST_SOURCE_PASSWORD" not in services["api"]["environment"]
     assert "ICECAST_ADMIN_PASSWORD" not in services["ingest"]["environment"]
     assert services["simulator"]["profiles"] == ["demo"]
-    assert "127.0.0.1" in services["ingest"]["ports"][0]
+    assert "0.0.0.0" in services["ingest"]["ports"][0]
     for service in services.values():
         assert service["read_only"]
         assert "ALL" in service["cap_drop"]

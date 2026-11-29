@@ -78,7 +78,7 @@ def healthcheck() -> int:
     password = os.environ.get("ICECAST_ADMIN_PASSWORD", "")
     authorization = base64.b64encode(f"admin:{password}".encode()).decode()
     request = Request(
-        "http://127.0.0.1:8080/admin/stats", headers={"Authorization": f"Basic {authorization}"}
+        "http://0.0.0.0:8080/admin/stats", headers={"Authorization": f"Basic {authorization}"}
     )
     try:
         with urlopen(request, timeout=2) as response:

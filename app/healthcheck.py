@@ -12,7 +12,7 @@ def main() -> int:
         return 1
     if sys.argv[1] == "api":
         try:
-            with urlopen("http://127.0.0.1:8000/health/live", timeout=2) as response:
+            with urlopen("http://0.0.0.0:8000/health/live", timeout=2) as response:
                 return 0 if response.status == 200 else 1
         except OSError:
             return 1

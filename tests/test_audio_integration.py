@@ -16,7 +16,7 @@ class SourceCollector(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self):
-        super().__init__(("127.0.0.1", 0), SourceHandler)
+        super().__init__(("0.0.0.0", 0), SourceHandler)
         self.audio_bytes = 0
         self.connections = 0
         self.lock = threading.Lock()
@@ -94,17 +94,17 @@ def test_real_ffmpeg_udp_ingest_recovers_after_source_returns(tmp_path):
 
     async def exercise():
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as reservation:
-            reservation.bind(("127.0.0.1", 0))
+            reservation.bind(("0.0.0.0", 0))
             port = reservation.getsockname()[1]
         settings = IngestSettings(
             _env_file=None,
             state_file=tmp_path / "ingest.json",
-            icecast_host="127.0.0.1",
+            icecast_host="0.0.0.0",
             icecast_port=collector.server_port,
             icecast_source_password="s" * 32,
-            udp_host="127.0.0.1",
+            udp_host="0.0.0.0",
             udp_port=port,
-            ingest_allowed_cidrs="127.0.0.1/32",
+            ingest_allowed_cidrs="0.0.0.0/32",
             ingest_idle_timeout=1,
             ingest_startup_timeout=10,
             retry_max_seconds=1,
@@ -121,7 +121,7 @@ def test_real_ffmpeg_udp_ingest_recovers_after_source_returns(tmp_path):
                 while True:
                     for offset in range(0, len(encoded), 1024):
                         packet = encoded[offset : offset + 1024]
-                        await loop.sock_sendto(udp, packet, ("127.0.0.1", port))
+                        await loop.sock_sendto(udp, packet, ("0.0.0.0", port))
                         await asyncio.sleep(len(packet) / 16000)
 
         try:
