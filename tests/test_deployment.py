@@ -4,6 +4,7 @@ from xml.etree import ElementTree
 import pytest
 import yaml
 
+from app.config import IngestSettings
 from deploy.icecast_entrypoint import build_config
 from scripts.init_env import initialize
 
@@ -25,6 +26,8 @@ def test_environment_initialization_preserves_existing_secrets(tmp_path):
     ]
     assert len(set(secrets)) == 3
     assert all(len(secret) == 64 for secret in secrets)
+    settings = IngestSettings(_env_file=tmp_path / ".env")
+    assert settings.udp_bind_address.is_loopback
 
 
 def test_icecast_xml_escapes_passwords_and_limits_listeners():
@@ -59,7 +62,8 @@ def test_compose_keeps_backend_services_private():
     assert "ICECAST_SOURCE_PASSWORD" not in services["api"]["environment"]
     assert "ICECAST_ADMIN_PASSWORD" not in services["ingest"]["environment"]
     assert services["simulator"]["profiles"] == ["demo"]
-    assert "0.0.0.0" in services["ingest"]["ports"][0]
+    assert "${UDP_BIND_ADDRESS:-127.0.0.1}" in services["ingest"]["ports"][0]
+    assert services["ingest"]["environment"]["UDP_HOST"] == "0.0.0.0"
     for service in services.values():
         assert service["read_only"]
         assert "ALL" in service["cap_drop"]

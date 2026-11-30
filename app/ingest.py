@@ -8,6 +8,8 @@ from ipaddress import IPv4Address
 from time import monotonic
 from urllib.parse import quote
 
+from pydantic import ValidationError
+
 from app.config import IngestSettings
 from app.state import IngestSnapshot, write_snapshot
 
@@ -258,6 +260,11 @@ class IngestRunner:
 async def serve() -> None:
     try:
         settings = IngestSettings()
+    except ValidationError as error:
+        for issue in error.errors(include_input=False, include_context=False, include_url=False):
+            field = ".".join(str(part).upper() for part in issue["loc"]) or "source settings"
+            logger.error("Invalid ingest configuration [%s]: %s", field, issue["msg"])
+        raise SystemExit(2) from None
     except ValueError:
         logger.error("Invalid ingest configuration; check environment settings")
         raise SystemExit(2) from None

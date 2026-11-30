@@ -6,7 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.config import IngestSettings
-from app.ingest import IngestRunner, PacketReceiver
+from app.ingest import IngestRunner, PacketReceiver, serve
 from app.state import IngestSnapshot, read_snapshot, write_snapshot
 
 
@@ -81,6 +81,40 @@ def test_public_binding_requires_source_restrictions(tmp_path):
 def test_unrestricted_ingest_is_rejected_by_default():
     with pytest.raises(ValidationError):
         IngestSettings(_env_file=None, icecast_source_password="s" * 32)
+
+
+@pytest.mark.parametrize(
+    ("overrides", "expected_setting"),
+    [
+        (
+            {"udp_bind_address": "0.0.0.0", "ingest_allow_any_source": True},
+            "UDP_BIND_ADDRESS",
+        ),
+        ({"icecast_source_password": "never-log-this"}, "ICECAST_SOURCE_PASSWORD"),
+        ({"ingest_allowed_cidrs": "never-log-this"}, "INGEST_ALLOWED_CIDRS"),
+    ],
+)
+def test_invalid_configuration_logs_reason_without_values(
+    tmp_path, monkeypatch, caplog, overrides, expected_setting
+):
+    def invalid_settings():
+        return IngestSettings(
+            _env_file=None,
+            **{
+                "state_file": tmp_path / "ingest.json",
+                "icecast_source_password": "s" * 32,
+                "ingest_allowed_cidrs": "203.0.113.7/32",
+                **overrides,
+            },
+        )
+
+    monkeypatch.setattr("app.ingest.IngestSettings", invalid_settings)
+    with pytest.raises(SystemExit) as stopped:
+        asyncio.run(serve())
+    assert stopped.value.code == 2
+    assert expected_setting in caplog.text
+    assert "never-log-this" not in caplog.text
+    assert "s" * 32 not in caplog.text
 
 
 def test_idle_watchdog_does_not_need_new_packets(tmp_path):
