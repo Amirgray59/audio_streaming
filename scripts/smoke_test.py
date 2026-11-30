@@ -32,7 +32,7 @@ def check(base_url: str, expect_audio: bool) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--base-url", default="http://0.0.0.0:8080")
+    parser.add_argument("--base-url", default="http://127.0.0.1")
     parser.add_argument("--expect-audio", action="store_true")
     arguments = parser.parse_args()
     try:
