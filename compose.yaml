@@ -1,5 +1,4 @@
 name: live-audio
-
 x-service-defaults: &service-defaults
   restart: unless-stopped
   init: true
