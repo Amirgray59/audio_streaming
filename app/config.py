@@ -81,18 +81,11 @@ class IngestSettings(BaseConfig):
         networks = self.allowed_networks
         if not networks and not self.ingest_allow_any_source:
             raise ValueError(
-                "Set INGEST_ALLOWED_CIDRS, or use INGEST_ALLOW_ANY_SOURCE=true with "
-                "UDP_BIND_ADDRESS=127.0.0.1 for local tests"
+                "Set INGEST_ALLOWED_CIDRS, or explicitly set INGEST_ALLOW_ANY_SOURCE=true "
+                "to accept any source"
             )
         if not self.ingest_allow_any_source and any(network.prefixlen == 0 for network in networks):
             raise ValueError(
-                "INGEST_ALLOWED_CIDRS cannot include 0.0.0.0/0 without "
-                "INGEST_ALLOW_ANY_SOURCE=true for local tests"
-            )
-        if not self.udp_bind_address.is_loopback and (not networks or self.ingest_allow_any_source):
-            raise ValueError(
-                "UDP_BIND_ADDRESS is public; set INGEST_ALLOWED_CIDRS to the device source "
-                "IP/CIDR and INGEST_ALLOW_ANY_SOURCE=false, or use "
-                "UDP_BIND_ADDRESS=127.0.0.1 for local tests"
+                "INGEST_ALLOWED_CIDRS cannot include 0.0.0.0/0 without INGEST_ALLOW_ANY_SOURCE=true"
             )
         return self

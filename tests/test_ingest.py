@@ -20,8 +20,9 @@ def settings_for(tmp_path, **overrides):
     )
 
 
-def test_disallowed_sender_does_not_enter_audio_queue(tmp_path):
-    runner = IngestRunner(settings_for(tmp_path))
+@pytest.mark.parametrize("binding", ["127.0.0.1", "0.0.0.0"])
+def test_disallowed_sender_does_not_enter_audio_queue(tmp_path, binding):
+    runner = IngestRunner(settings_for(tmp_path, udp_bind_address=binding))
     PacketReceiver(runner).datagram_received(b"audio", ("198.51.100.2", 4444))
     assert runner.queue.empty()
     assert runner.snapshot.packets_rejected == 1
@@ -71,24 +72,43 @@ def test_byte_rate_is_limited(tmp_path):
     assert runner.snapshot.packets_dropped == 1
 
 
-def test_public_binding_requires_source_restrictions(tmp_path):
-    with pytest.raises(ValidationError):
-        settings_for(tmp_path, udp_bind_address="0.0.0.0", ingest_allow_any_source=True)
+def test_public_binding_accepts_restricted_source_configuration(tmp_path):
     configured = settings_for(tmp_path, udp_bind_address="0.0.0.0")
     assert str(configured.allowed_networks[0]) == "203.0.113.7/32"
 
 
-def test_unrestricted_ingest_is_rejected_by_default():
+@pytest.mark.parametrize("allowed_cidrs", ["", "0.0.0.0/0"])
+def test_public_allow_any_accepts_packets_from_different_sources(tmp_path, allowed_cidrs):
+    settings = IngestSettings(
+        _env_file=None,
+        state_file=tmp_path / "ingest.json",
+        icecast_source_password="s" * 32,
+        udp_bind_address="0.0.0.0",
+        ingest_allowed_cidrs=allowed_cidrs,
+        ingest_allow_any_source=True,
+    )
+    runner = IngestRunner(settings)
+    receiver = PacketReceiver(runner)
+    receiver.datagram_received(b"first", ("203.0.113.7", 4444))
+    receiver.datagram_received(b"second", ("198.51.100.2", 5555))
+    assert runner.queue.get_nowait() == b"first"
+    assert runner.queue.get_nowait() == b"second"
+    assert runner.snapshot.packets_received == 2
+    assert runner.snapshot.packets_rejected == 0
+
+
+@pytest.mark.parametrize("binding", ["127.0.0.1", "0.0.0.0"])
+def test_unrestricted_ingest_is_rejected_by_default(binding):
     with pytest.raises(ValidationError):
-        IngestSettings(_env_file=None, icecast_source_password="s" * 32)
+        IngestSettings(_env_file=None, icecast_source_password="s" * 32, udp_bind_address=binding)
 
 
 @pytest.mark.parametrize(
     ("overrides", "expected_setting"),
     [
         (
-            {"udp_bind_address": "0.0.0.0", "ingest_allow_any_source": True},
-            "UDP_BIND_ADDRESS",
+            {"udp_bind_address": "0.0.0.0", "ingest_allowed_cidrs": ""},
+            "INGEST_ALLOWED_CIDRS",
         ),
         ({"icecast_source_password": "never-log-this"}, "ICECAST_SOURCE_PASSWORD"),
         ({"ingest_allowed_cidrs": "never-log-this"}, "INGEST_ALLOWED_CIDRS"),

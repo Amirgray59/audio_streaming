@@ -55,7 +55,7 @@ services:
       ICECAST_PORT: "8080"
       ICECAST_SOURCE_PASSWORD: ${ICECAST_SOURCE_PASSWORD:?Run scripts/init_env.py first}
       UDP_HOST: 0.0.0.0
-      UDP_BIND_ADDRESS: ${UDP_BIND_ADDRESS:-127.0.0.1}
+      UDP_BIND_ADDRESS: ${UDP_BIND_ADDRESS:-0.0.0.0}
       INGEST_ALLOWED_CIDRS: ${INGEST_ALLOWED_CIDRS:-}
       INGEST_ALLOW_ANY_SOURCE: ${INGEST_ALLOW_ANY_SOURCE:-false}
       INGEST_IDLE_TIMEOUT: ${INGEST_IDLE_TIMEOUT:-8}
@@ -64,7 +64,7 @@ services:
       INGEST_PACKETS_PER_SECOND: ${INGEST_PACKETS_PER_SECOND:-256}
       INGEST_BYTES_PER_SECOND: ${INGEST_BYTES_PER_SECOND:-262144}
     ports:
-      - "${UDP_BIND_ADDRESS:-127.0.0.1}:${UDP_HOST_PORT:-1234}:1234/udp"
+      - "${UDP_BIND_ADDRESS:-0.0.0.0}:${UDP_HOST_PORT:-1234}:1234/udp"
     volumes: [stream-state:/state]
     tmpfs: ["/tmp:rw,noexec,nosuid,size=16m"]
     mem_limit: 256m
