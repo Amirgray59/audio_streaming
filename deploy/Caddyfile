@@ -10,7 +10,7 @@ http://:80 {
 	handle @stream {
 		header Cache-Control "no-store"
 		header X-Content-Type-Options "nosniff"
-		reverse_proxy icecast:8080 {
+        reverse_proxy live-audio-icecast:8080 {
 			flush_interval -1
 		}
 	}
@@ -20,7 +20,7 @@ http://:80 {
 		method GET HEAD
 	}
 	handle @web {
-		reverse_proxy api:8000
+        reverse_proxy live-audio-api:8000
 	}
 
 	handle {

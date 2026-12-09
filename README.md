@@ -176,7 +176,23 @@ WEB_HTTP_PORT=8080
 
 برای حفظ دسترسی مستقیم با IP، پورت `8080/tcp` باید در شبکه مقصد باز باشد. این مسیر HTTP است و به دامنه هدایت نمی‌شود. متغیرهای قبلی `WEB_HTTPS_PORT`، `WEB_IP_HTTP_PORT` و `SITE_ADDRESS` دیگر استفاده نمی‌شوند و می‌توان آن‌ها را از `.env` حذف کرد.
 
-## دامنه با Nginx فعلی سرور
+## راه‌اندازی دامنه روی VPS فعلی با Nginx داخل Docker
+
+پورت‌های `80` و `443` این VPS متعلق به کانتینر `rashno_nginx` هستند. تنظیم Nginx نصب‌شده روی میزبان، ورودی این سایت‌ها را تغییر نمی‌دهد. پس از انتقال نسخه به‌روز پروژه به VPS، از ریشه پروژه اجرا کنید:
+
+```bash
+sudo python3 scripts/configure_voice_domain.py
+```
+
+این راه‌انداز مسیر mountها و شبکه کانتینر را از Docker می‌خواند، فقط Caddy صوت را با نام داخلی `live-audio-web` به شبکه همان Nginx متصل می‌کند و تنظیم مستقل `voice.rashnoiot.com.conf` را در پوشه پایدار `/etc/nginx/conf.d` می‌نویسد. تنظیم اتصال شبکه در `.env` همین پروژه ذخیره می‌شود؛ سرویس‌های Icecast و API در شبکه داخلی پروژه می‌مانند. پورت مستقیم `8080` نیز حفظ می‌شود.
+
+برای دامنه صوت یک گواهی مستقل Let's Encrypt با روش webroot صادر یا تمدید می‌شود؛ گواهی دامنه اصلی جایگزین نمی‌شود. ایمیج Certbot از `docker.arvancloud.ir/certbot/certbot:latest` دریافت می‌شود. اگر این مسیر در رجیستری شما موجود نبود، ایمیج قابل‌دسترسی را با گزینه `--certbot-image REGISTRY/certbot/certbot:TAG` مشخص کنید.
+
+راه‌انداز قبل از reload، تنظیم Nginx را تست می‌کند و در پایان اتصال مستقیم HTTPS با بررسی اعتبار گواهی و پاسخ عمومی دامنه را بررسی می‌کند. در صورت شکست، تنظیم قبلی دامنه و فایل `.env` بازیابی می‌شوند. در زمان صدور گواهی، مسیر دامنه صوت موقتاً پاسخ `503` دارد؛ دسترسی مستقیم `IP:8080` برقرار است. اگر فایلی جداگانه قبلاً همین دامنه را تنظیم کرده باشد، برای جلوگیری از تداخل، اجرا متوقف می‌شود.
+
+این فرمان باید روی همان VPS لینوکسی اجرا شود که Docker و `rashno_nginx` روی آن هستند. رکورد Cloudflare باید به IP همین سرور اشاره کند و درخواست‌های `/.well-known/acme-challenge/` به این Nginx برسند. وب‌روت و محل گواهی از mountهای موجود `/var/www/certbot` و `/etc/letsencrypt` استفاده می‌کنند. برای تمدید، همین فرمان را پیش از انقضا دوباره اجرا کنید یا در روند موجود Certbot، این گواهی را هم تمدید و پس از آن `rashno_nginx` را reload کنید؛ این راه‌انداز زمان‌بند جدیدی نصب نمی‌کند.
+
+## دامنه با Nginx نصب‌شده روی میزبان
 
 برای `voice.rashnoiot.com` یک رکورد `A` با نام `voice` در DNS دامنه `rashnoiot.com` ایجاد کنید که مقدار آن IP عمومی VPS باشد. DNS فقط IP را تعیین می‌کند؛ پورت را در رکورد وارد نکنید. رکورد `AAAA` فقط در صورت دسترسی IPv6 معتبر برای همین سرویس تنظیم شود.
 
@@ -189,7 +205,8 @@ WEB_HTTP_PORT=8080
 
 ```bash
 docker compose config --quiet
-docker compose up --no-build -d proxy
+docker compose up --no-build -d icecast api
+docker compose up --no-build --no-deps --force-recreate -d proxy
 python3 scripts/smoke_test.py --base-url http://127.0.0.1:8080
 ```
 
@@ -211,7 +228,7 @@ sudo nginx -t && sudo systemctl reload nginx
 
 اگر Proxy رکورد DNS در Cloudflare فعال است، مقصد Origin آن باید IP همین VPS باشد و SSL آن باید با HTTPS واقعی Nginx هماهنگ باشد. رکورد DNS پشت Proxy آدرس Cloudflare را نشان می‌دهد. تنظیمات جهانی SSL دامنه‌های دیگر را برای این پروژه تغییر ندهید.
 
-اگر خود Nginx داخل Docker است، `127.0.0.1` به همان کانتینر اشاره می‌کند. در آن حالت باید Nginx به شبکه مناسب متصل شود و `proxy_pass` به نام سرویس `proxy` و پورت داخلی `80` اشاره کند؛ نمونه بالا برای Nginx نصب‌شده روی میزبان است.
+اگر خود Nginx داخل Docker است، `127.0.0.1` به همان کانتینر اشاره می‌کند. برای این حالت از راه‌انداز بخش قبل استفاده کنید؛ مقصد داخلی آن `live-audio-web:80` است و نام را از DNS شبکه Docker می‌خواند. نمونه `deploy/nginx-voice.conf` برای Nginx نصب‌شده روی میزبان است.
 
 بررسی استقرار:
 
@@ -219,6 +236,25 @@ sudo nginx -t && sudo systemctl reload nginx
 python3 scripts/smoke_test.py --base-url http://voice.rashnoiot.com
 python3 scripts/smoke_test.py --base-url http://127.0.0.1:8080
 ```
+
+### اگر دامنه برنامه دیگری را باز می‌کند
+
+اگر `IP:8080` صفحه صوت را نشان می‌دهد، مسیر وب Docker برقرار است. وجود `deploy/nginx-voice.conf` در پروژه به‌تنهایی تنظیم Nginx میزبان را تغییر نمی‌دهد؛ فایل باید طبق مراحل بالا در تنظیمات فعال Nginx بارگذاری شود. خروجی دستورهای زیر را روی VPS بررسی کنید:
+
+```bash
+sudo nginx -T 2>&1 | grep -E 'configuration file|server_name|listen|proxy_pass|ssl_certificate[[:space:]]|conflicting server name'
+sudo ss -ltnp '( sport = :80 or sport = :443 or sport = :8080 )'
+docker ps --format '{{.Names}}\t{{.Ports}}'
+```
+
+در تنظیم فعال باید `server_name voice.rashnoiot.com` و مقصد `proxy_pass http://127.0.0.1:8080` وجود داشته باشند. پس از اعمال تنظیم HTTP، این دو درخواست روی VPS باید پاسخ سلامت همین برنامه را برگردانند:
+
+```bash
+curl --fail --show-error http://127.0.0.1:8080/health/live
+curl --fail --show-error --resolve voice.rashnoiot.com:80:127.0.0.1 http://voice.rashnoiot.com/health/live
+```
+
+HTTP و HTTPS جداگانه مسیریابی می‌شوند. اگر HTTP درست شد ولی HTTPS برنامه دیگری را نشان داد، ابتدا با خروجی `ss` مالک پورت `443` را مشخص کنید؛ فایل نمونه فقط پورت `80` را تنظیم می‌کند. اگر مالک HTTPS سرویس دیگری است، مسیر این دامنه باید در همان سرویس تنظیم شود. اگر مالک Nginx است، تنظیم `server_name`، مقصد پراکسی و گواهی معتبر همین دامنه را در بلوک HTTPS بررسی کنید. تغییر پورت Docker یا حذف تنظیم دامنه اصلی، مسیر HTTPS را اصلاح نمی‌کند.
 
 Icecast و FastAPI پورت مستقیمی روی میزبان منتشر نمی‌کنند. Caddy فقط صفحه، فایل‌های ثابت، مسیرهای وضعیت و `/live.mp3` را با متدهای GET و HEAD ارائه می‌کند. مسیرهای مدیریت و انتشار Icecast عمومی نیستند.
 

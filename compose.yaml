@@ -22,6 +22,9 @@ x-app-build: &app-build
 services:
   icecast:
     <<: *service-defaults
+    networks:
+      backend:
+        aliases: [live-audio-icecast]
     build:
       context: .
       dockerfile: deploy/icecast.Dockerfile
@@ -80,6 +83,9 @@ services:
 
   api:
     <<: *service-defaults
+    networks:
+      backend:
+        aliases: [live-audio-api]
     image: live-audio-app:0.1.0
     pull_policy: build
     build: *app-build
@@ -107,6 +113,10 @@ services:
     <<: *service-defaults
     image: ${IMAGE_REGISTRY:-docker.arvancloud.ir}/library/caddy:2-alpine
     cap_add: [NET_BIND_SERVICE]
+    networks:
+      backend:
+      ingress:
+        aliases: [live-audio-web]
     ports:
       - "${WEB_BIND_ADDRESS:-0.0.0.0}:${WEB_HTTP_PORT:-8080}:80"
     volumes:
@@ -159,6 +169,9 @@ services:
 
 networks:
   backend:
+  ingress:
+    name: ${NGINX_NETWORK:-live-audio-ingress}
+    external: ${NGINX_NETWORK_EXTERNAL:-false}
 
 volumes:
   stream-state:
