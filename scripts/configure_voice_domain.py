@@ -10,7 +10,8 @@ import ssl
 import subprocess
 import sys
 import time
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from urllib.error import HTTPError
 from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -127,8 +128,44 @@ def update_environment(content, values):
 def write_config(path, content):
     temporary = path.with_suffix(".pending")
     temporary.write_bytes(content.encode("utf-8") if isinstance(content, str) else content)
-    temporary.chmod(0o644)
+    temporary.chmod(path.stat().st_mode & 0o777 if path.exists() else 0o644)
     temporary.replace(path)
+
+
+def ensure_config_loaded(container, directory, originals):
+    configuration = command(["docker", "exec", container, "nginx", "-T"], show_error=False)
+    loaded_files = dict(nginx_files(configuration))
+    voice_path = f"/etc/nginx/conf.d/{CONFIG_NAME}"
+    if voice_path in loaded_files:
+        return
+    for filename, content in loaded_files.items():
+        container_path = PurePosixPath(filename)
+        if container_path.parent != PurePosixPath("/etc/nginx/conf.d"):
+            continue
+        if not re.search(r"^\s*server\s*\{", content, re.MULTILINE):
+            continue
+        included_file = directory / container_path.name
+        if included_file.is_symlink() or not included_file.is_file():
+            continue
+        original = included_file.read_bytes()
+        originals[included_file] = original
+        backup = included_file.with_name(f"{included_file.name}.backup-{time.time_ns()}")
+        backup.write_bytes(original)
+        backup.chmod(0o600)
+        print(
+            f"Nginx does not load the domain file; enabling it through {filename} "
+            f"(backup: {backup})...",
+            flush=True,
+        )
+        write_config(included_file, original + f'\ninclude "{voice_path}";\n'.encode())
+        enabled = command(["docker", "exec", container, "nginx", "-T"], show_error=False)
+        if voice_path not in dict(nginx_files(enabled)):
+            raise RuntimeError(f"Nginx still does not load {voice_path}")
+        return
+    raise RuntimeError(
+        f"Nginx does not include {voice_path}, and no mounted HTTP server configuration "
+        "is available for enabling it. Check the includes in /etc/nginx/nginx.conf."
+    )
 
 
 def reload_nginx(container):
@@ -136,12 +173,50 @@ def reload_nginx(container):
     command(["docker", "exec", container, "nginx", "-s", "reload"])
 
 
-def restore_config(path, original, container):
-    if original is None:
-        path.unlink(missing_ok=True)
-    else:
-        write_config(path, original)
+def restore_configurations(originals, container):
+    for path, original in originals.items():
+        if original is None:
+            path.unlink(missing_ok=True)
+        else:
+            write_config(path, original)
     reload_nginx(container)
+
+
+def origin_http_request(path):
+    connection = http.client.HTTPConnection("127.0.0.1", 80, timeout=10)
+    try:
+        connection.request("GET", path, headers={"Host": DOMAIN, "Cache-Control": "no-cache"})
+        response = connection.getresponse()
+        return response.status, response.read(1024)
+    finally:
+        connection.close()
+
+
+def public_http_request(address):
+    try:
+        response = urlopen(address, timeout=15)
+    except HTTPError as error:
+        response = error
+    with response:
+        return response.status, response.read(1024)
+
+
+def wait_for_challenge(request, token, description):
+    detail = "No response"
+    for attempt in range(5):
+        try:
+            status, body = request()
+            if status == 200 and body == token.encode("ascii"):
+                return
+            detail = f"HTTP {status}"
+            if status == 200:
+                detail += " with unexpected challenge content"
+        except (OSError, ValueError, http.client.HTTPException) as error:
+            detail = str(error)
+        print(f"{description}: {detail} (attempt {attempt + 1}/5)", flush=True)
+        if attempt < 4:
+            time.sleep(2)
+    raise RuntimeError(f"{description}: {detail}")
 
 
 def check_public_challenge(webroot):
@@ -152,21 +227,33 @@ def check_public_challenge(webroot):
     challenge.parent.chmod(0o755)
     challenge.write_text(token, encoding="ascii")
     challenge.chmod(0o644)
+    path = f"/.well-known/acme-challenge/{challenge.name}"
     try:
-        for attempt in range(5):
-            try:
-                address = f"http://{DOMAIN}/.well-known/acme-challenge/{challenge.name}"
-                with urlopen(address, timeout=15) as response:
-                    if response.read(1024).decode("ascii") == token:
-                        return
-            except (OSError, ValueError):
-                pass
-            if attempt < 4:
-                time.sleep(2)
-        raise RuntimeError(
-            "The public ACME challenge does not reach this VPS; "
-            "check Cloudflare origin/routing rules"
-        )
+        print("Checking the local Nginx challenge route on port 80...", flush=True)
+        try:
+            wait_for_challenge(
+                lambda: origin_http_request(path), token, "Local Nginx challenge failed"
+            )
+        except RuntimeError as error:
+            raise RuntimeError(
+                f"{error}. This is a local Nginx or webroot problem; "
+                "the public DNS/Cloudflare route has not been tested yet."
+            ) from error
+        print("Local Nginx challenge passed; checking the public HTTP route...", flush=True)
+        try:
+            wait_for_challenge(
+                lambda: public_http_request(f"http://{DOMAIN}{path}"),
+                token,
+                "Public HTTP challenge failed",
+            )
+        except RuntimeError as error:
+            raise RuntimeError(
+                f"{error}. The local Nginx challenge PASSED, but the public URL "
+                f"http://{DOMAIN}{path} did not return the same token. "
+                "Check DNS and Cloudflare origin/redirect rules for this hostname: "
+                "HTTP port 80 must reach this VPS with the original Host header, "
+                "and the ACME path must be reachable. No certificate was requested."
+            ) from error
     finally:
         challenge.unlink(missing_ok=True)
 
@@ -212,6 +299,7 @@ def configure(container_name, certbot_image):
     old_certificate, old_key = certificate_paths(active_configuration)
     target = configuration_directory / CONFIG_NAME
     original_config = target.read_bytes() if target.exists() else None
+    originals = {target: original_config}
     if original_config is not None:
         names = re.findall(r"^\s*server_name\s+([^;]+);", original_config.decode(), re.MULTILINE)
         if not names or any(shlex.split(value) != [DOMAIN] for value in names):
@@ -251,8 +339,9 @@ def configure(container_name, certbot_image):
         )
         changed = True
         write_config(target, render_config(old_certificate, old_key, bootstrap=True))
+        ensure_config_loaded(container_name, configuration_directory, originals)
         reload_nginx(container_name)
-        print("Checking public certificate validation route...", flush=True)
+        print("Checking certificate validation routes...", flush=True)
         check_public_challenge(webroot)
         print(f"Obtaining or renewing the certificate for {DOMAIN}...", flush=True)
         command(
@@ -302,7 +391,7 @@ def configure(container_name, certbot_image):
                 "Setup failed; restoring the previous Nginx route...", file=sys.stderr, flush=True
             )
             try:
-                restore_config(target, original_config, container_name)
+                restore_configurations(originals, container_name)
             except (OSError, RuntimeError, subprocess.SubprocessError) as rollback_error:
                 print(f"Nginx rollback failed: {rollback_error}", file=sys.stderr)
         environment_path.write_bytes(original_environment)
