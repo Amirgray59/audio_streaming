@@ -2,7 +2,7 @@
 	admin off
 }
 
-{$SITE_ADDRESS} {
+(audio_routes) {
 	@stream {
 		path /live.mp3
 		method GET HEAD
@@ -26,4 +26,12 @@
 	handle {
 		respond "Not found" 404
 	}
+}
+
+{$SITE_ADDRESS} {
+	import audio_routes
+}
+
+http://:8080 {
+	import audio_routes
 }
