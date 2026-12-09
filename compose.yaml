@@ -1,5 +1,4 @@
 name: live-audio
-
 x-service-defaults: &service-defaults
   restart: unless-stopped
   init: true
@@ -108,12 +107,8 @@ services:
     <<: *service-defaults
     image: ${IMAGE_REGISTRY:-docker.arvancloud.ir}/library/caddy:2-alpine
     cap_add: [NET_BIND_SERVICE]
-    environment:
-      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
     ports:
-      - "${WEB_BIND_ADDRESS:-0.0.0.0}:${WEB_HTTP_PORT:-80}:80"
-      - "${WEB_BIND_ADDRESS:-0.0.0.0}:${WEB_HTTPS_PORT:-443}:443"
-      - "${WEB_BIND_ADDRESS:-0.0.0.0}:${WEB_IP_HTTP_PORT:-8080}:8080"
+      - "${WEB_BIND_ADDRESS:-0.0.0.0}:${WEB_HTTP_PORT:-8080}:80"
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
